@@ -1,0 +1,30 @@
+name: Mirror GeneVista v1.0 release assets
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mirror-v1.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Verify CNB files and attach them to v1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          base='https://cnb.cool/genevista-2026/genevista/-/releases/download/v1.0'
+          for kind in Update Setup; do
+            file="GeneVista-1.0-$kind-x64.exe"
+            curl --fail --silent --show-error --location --retry 3 --output "$file.sha256" "$base/$file.sha256"
+            curl --fail --silent --show-error --location --retry 3 --output "$file" "$base/$file"
+            expected=$(cut -d ' ' -f1 "$file.sha256" | tr -d '\r')
+            [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
+            actual=$(sha256sum "$file" | cut -d ' ' -f1)
+            test "$actual" = "$expected"
+            gh release upload v1.0 "$file" "$file.sha256" --repo "$GH_REPO"
+          done
